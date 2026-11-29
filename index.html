@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=1920, height=1080">
 <title>Sessão TV</title>
-<meta name="sessao-build" content="26">
+<meta name="sessao-build" content="27">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://image.tmdb.org" crossorigin>
 <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
@@ -615,6 +615,22 @@ function tget(path,params={}){
   if(TCACHE.size>400)TCACHE.delete(TCACHE.keys().next().value);
   return pr;
 }
+/* sinopse sempre em português: o que vier em inglês é traduzido na hora (e guardado) */
+const EN_W=/\b(the|and|of|to|his|her|their|with|is|who|when|after|for|in|on|an|they|he|she|from|by|that|but|was|are|must|while)\b/gi;
+const PT_W=/\b(de|que|os|da|das|dos|em|um|uma|para|com|não|seu|sua|ele|ela|quando|após|pelo|pela|na|mas|sobre)\b/gi;
+function isEN(t){t=String(t||'');if(t.length<25||/[ãõçáéíóúâêôà]/i.test(t))return false;const en=(t.match(EN_W)||[]).length,pt=(t.match(PT_W)||[]).length;return en>=3&&en>pt*1.5}
+const TRC=new Map();
+function toPT(t){
+  t=String(t||'');if(!isEN(t))return Promise.resolve(t);
+  const k=t.slice(0,160);if(TRC.has(k))return TRC.get(k);
+  const sv=(store.get('trc',{})||{})[k];if(sv)return Promise.resolve(sv);
+  const p=getJSON('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=pt&dt=t&q='+encodeURIComponent(t.slice(0,1800)),9000)
+    .then(j=>{const r=((j&&j[0])||[]).map(x=>x&&x[0]||'').join('').trim();if(!r)throw 0;
+      const c=store.get('trc',{})||{};c[k]=r;const ks=Object.keys(c);if(ks.length>700)ks.slice(0,ks.length-600).forEach(x=>delete c[x]);store.set('trc',c);return r})
+    .catch(e=>{TRC.delete(k);console.warn('[traducao] falhou',e&&e.message);return t});
+  TRC.set(k,p);return p;
+}
+function setDesc(el,t,pre=''){if(!el)return;t=t||'';el.textContent=pre+t;const tok=el._dt=(el._dt||0)+1;if(isEN(t))toPT(t).then(r=>{if(el._dt===tok)el.textContent=pre+r})}
 const fmtRt=m=>m?(m>=60?`${Math.floor(m/60)}h ${m%60}min`:m+' min'):null;
 
 function norm(m,type){
@@ -758,6 +774,7 @@ async function metaTMDB(it){
   const {id,mt}=await tmdbRef(it);
   const d=await tget(`/${mt}/${id}`,{append_to_response:'credits,external_ids,images',include_image_language:'pt,en,null'});
   let desc=d.overview;
+  if(!desc){try{desc=(await tget(`/${mt}/${id}`,{language:'pt-PT'})).overview}catch(e){}}
   if(!desc){try{desc=(await tget(`/${mt}/${id}`,{language:'en-US'})).overview}catch(e){}}
   const imdb=(d.external_ids&&d.external_ids.imdb_id)||(isTT(it.id)?it.id:null);
   const m={...normT(d,mt),id:it.id,tmdb:id,imdb,description:desc||it.description||'',
@@ -769,9 +786,14 @@ async function metaTMDB(it){
   if(mt==='tv'){
     m.seasons=(d.seasons||[]).filter(s=>s.episode_count>0).map(s=>s.season_number).sort((a,b)=>(a===0)-(b===0)||a-b);
     const sc=new Map();
-    m.loadSeason=n=>{if(!sc.has(n))sc.set(n,tget(`/tv/${id}/season/${n}`).then(sj=>(sj.episodes||[]).map(e=>({
+    /* episódio sem sinopse em português: pega a em inglês (a tela traduz) */
+    const fillEn=async(n,eps)=>{if(!eps.some(e=>!e.overview))return eps;
+      try{const en=await tget(`/tv/${id}/season/${n}`,{language:'en-US'});const by={};(en.episodes||[]).forEach(e=>by[e.episode_number]=e);
+        eps.forEach(e=>{const x=by[e.episode_number];if(!x)return;if(!e.overview)e.overview=x.overview;if((!e.name||/^Episódio \d+$/i.test(e.name))&&x.name&&!/^Episode \d+$/i.test(x.name))e.name=x.name})}catch(e){}
+      return eps};
+    m.loadSeason=n=>{if(!sc.has(n))sc.set(n,tget(`/tv/${id}/season/${n}`).then(sj=>fillEn(n,(sj.episodes||[]).map(e=>({
       id:imdb?`${imdb}:${n}:${e.episode_number}`:null,season:n,episode:e.episode_number,name:e.name,overview:e.overview,released:e.air_date||null,runtime:e.runtime||null,
-      thumbnail:e.still_path?TIMG+'w500'+e.still_path:null}))));return sc.get(n)};
+      thumbnail:e.still_path?TIMG+'w500'+e.still_path:null})))));return sc.get(n)};
   }
   return m;
 }
@@ -1072,9 +1094,9 @@ function RowsScreen(root,defs){
     clearTimeout(scr.ht);
     scr.ht=setTimeout(()=>{
       if(tok!==scr.tok)return;
-      setBackdrop(bd,it);setTitle(logo,it);setMeta(meta,it);desc.textContent=it.description||'';
+      setBackdrop(bd,it);setTitle(logo,it);setMeta(meta,it);setDesc(desc,it.description);
       const hi=logo.parentElement;hi.classList.remove('anim');void hi.offsetWidth;hi.classList.add('anim');
-      if(!it.description&&MODE!=='demo')getMeta(it).then(m=>{if(tok!==scr.tok)return;desc.textContent=m.description||'';setMeta(meta,{...it,...m,name:it.name})}).catch(()=>{});
+      if(!it.description&&MODE!=='demo')getMeta(it).then(m=>{if(tok!==scr.tok)return;setDesc(desc,m.description);setMeta(meta,{...it,...m,name:it.name})}).catch(()=>{});
     },instant?0:120);
   };
   rows.onFocusIn=el=>{
@@ -1406,7 +1428,7 @@ const SeeAll={tok:0,def:null,sort:'trend',type:'all',cur:null};
     const bg=bgOf(it);skyPaint(panel,bg?bg.replace('/w780/','/w300/'):null,it.id);
     const lg=$('.plogo',panel);lg.innerHTML='';lg.append(h('h2',null,it.name));lg.dataset.id=it.id;
     getLogo(it).then(src=>{if(!src||lg.dataset.id!==String(it.id))return;const i=new Image();i.alt=it.name;i.onload=()=>{if(lg.dataset.id===String(it.id)){lg.innerHTML='';lg.append(i)}};i.src=src});
-    paintMeta(it);$('.pdesc',panel).textContent=it.description||'';
+    paintMeta(it);setDesc($('.pdesc',panel),it.description);
     chips($('.pgen',panel),'Gêneros',(it.genres||[]).slice(0,4).map(g=>GEN[g]||g));$('.pcast',panel).innerHTML='';
     /* ações */
     const lid=()=>curMeta&&curMeta.id===it.id?(curMeta.imdb||null):(isTT(it.id)?it.id:null);
@@ -1423,7 +1445,7 @@ const SeeAll={tok:0,def:null,sort:'trend',type:'all',cur:null};
     if(fi>=0)Nav.focus(acts.children[fi]||play);
   }
   function paintFull(m){
-    paintMeta(m);if(m.description)$('.pdesc',panel).textContent=m.description;if(SeeAll.paintList)SeeAll.paintList();
+    paintMeta(m);if(m.description)setDesc($('.pdesc',panel),m.description);if(SeeAll.paintList)SeeAll.paintList();
     chips($('.pgen',panel),'Gêneros',(m.genres||[]).slice(0,4).map(g=>GEN[g]||g));
     chips($('.pcast',panel),'Elenco',(m.cast||[]).slice(0,4));
     if(m.logo){const lg=$('.plogo',panel);if(lg.dataset.id===String(m.id)&&!$('img',lg)){const i=new Image();i.alt=m.name;i.onload=()=>{if(lg.dataset.id===String(m.id)){lg.innerHTML='';lg.append(i)}};i.src=m.logo}}
@@ -1668,7 +1690,7 @@ const Detail={item:null};
 Detail.open=async(it)=>{
   Detail.item=it;const d=$('#detail');d.innerHTML='<div class="backbtn" title="Voltar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></div>';$('.backbtn',d).onclick=e=>{e.stopPropagation();back()};Layers.push('detail');
   const bd=h('div',{class:'bd'},h('img',{alt:''}),h('img',{alt:''}));
-  const logo=h('div',{class:'hlogo'}),meta=h('div',{class:'hmeta'}),desc=h('p',{class:'hdesc'},it.description||'');
+  const logo=h('div',{class:'hlogo'}),meta=h('div',{class:'hmeta'}),desc=h('p',{class:'hdesc'});setDesc(desc,it.description);
   d.append(h('div',{class:'hero'},bd,h('div',{class:'hinfo'},logo,meta,desc)));
   setBackdrop(bd,it);setTitle(logo,it);setMeta(meta,it);
   const btns=h('div',{class:'dbtns','data-group':''});d.append(btns);
@@ -1686,7 +1708,7 @@ Detail.open=async(it)=>{
   const full={...it,...m,name:m.name||it.name};
   libId=full.imdb||libId;fullRef=full;paintList();
   if(full.hero&&full.hero!==heroOf(it))setBackdrop(bd,full);
-  desc.textContent=full.description||'';setMeta(meta,full);
+  setDesc(desc,full.description);setMeta(meta,full);
   if(full.logo&&!it.logo)setTitle(logo,full);
   const base={metaId:it.id,libId:full.imdb||null,type:it.type,name:full.name,background:bgOf(full),poster:full.poster,description:full.description,
     item:{id:it.id,type:it.type,tmdb:full.tmdb,name:full.name,poster:full.poster,background:full.background,hero:full.hero,description:full.description}};
@@ -1707,7 +1729,7 @@ Detail.open=async(it)=>{
   sw.onFocusIn=el=>{const w=swvp.clientWidth-40,x=Math.max(0,el.offsetLeft+el.offsetWidth-w+60);sw.style.transform=x?`translate3d(${-x}px,0,0)`:''};
   const prog=store.get('progress',{});
   const ctxFor=v=>({...base,videoId:v.id,season:v.season,episode:v.episode,sub:`T${v.season}:E${v.episode}${v.name?' · '+v.name:''}`});
-  const showDesc=()=>{desc.textContent=full.description||''};
+  const showDesc=()=>{setDesc(desc,full.description)};
   play.onFocusIn=showDesc;listB.onFocusIn=showDesc;
   let curSeason=null,stok=0;
   const showSeason=async(s,focusEp)=>{
@@ -1725,7 +1747,7 @@ Detail.open=async(it)=>{
       const p=v.id&&prog[v.id];if(p&&p.dur)th.append(h('div',{class:'pb'},h('i',{style:`width:${Math.round(p.time/p.dur*100)}%`})));
       const ep=focusable(h('div',{class:'ep'},th,h('div',{class:'en'},`${v.episode}. ${v.name||'Episódio '+v.episode}`)),
         ()=>v.id?Streams.open(ctxFor(v)):toast('Esta série não tem ID do IMDb, então os addons não acham fontes.'));
-      ep.onFocusIn=()=>{desc.textContent=`T${v.season}:E${v.episode}${v.name?' · '+v.name:''}\n`+(v.overview||'Sem sinopse para este episódio.')};
+      ep.onFocusIn=()=>{setDesc(desc,v.overview||'Sem sinopse para este episódio.',`T${v.season}:E${v.episode}${v.name?' · '+v.name:''}\n`)};
       ep.v=v;track.append(ep);
     });
     if(focusEp){const e=$$('.ep',track).find(x=>x.v.episode===focusEp);if(e){track._last=e;track.onFocusIn(e)}}
@@ -1793,7 +1815,7 @@ Episodes.open=async(it,season,episode)=>{
       const future=v.released&&new Date(v.released+'T12:00:00').getTime()>now;
       const meta=[`T${v.season}:E${v.episode}`];if(v.released)meta.push((future?'Estreia em ':'')+fmtDate(v.released));if(v.runtime)meta.push(v.runtime+' min');
       const row=focusable(h('div',{class:'er'},th,h('div',{class:'ei'},h('div',{class:'en2'},`${v.episode}. ${v.name||'Episódio '+v.episode}`),
-        h('div',{class:'em'},meta.join(' · ')),h('p',{class:'eo'},v.overview||'Sem sinopse para este episódio.'))),
+        h('div',{class:'em'},meta.join(' · ')),(()=>{const p=h('p',{class:'eo'});setDesc(p,v.overview||'Sem sinopse para este episódio.');return p})())),
         ()=>v.id?Streams.open({...base,videoId:v.id,season:v.season,episode:v.episode,sub:`T${v.season}:E${v.episode}${v.name?' · '+v.name:''}`,time:cont&&cont.videoId===v.id?cont.time:0})
           :toast('Esta série não tem ID do IMDb, então os addons não acham fontes.'));
       row.v=v;if(mark!=null&&v.episode===mark)row.classList.add('cur');el.append(row);
@@ -2074,10 +2096,14 @@ const Player={ctx:null,hideT:null,saveT:null};
   }
   const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
   let lastCue=null;
+  /* tira falas repetidas (legenda com a mesma linha duas vezes, ou duas entradas iguais ao mesmo tempo) */
+  const uniqLines=t=>{const seen=new Set();return String(t||'').split('\n').map(x=>x.trim()).filter(x=>{if(!x)return false;
+    const k=x.replace(/<[^>]*>|\{[^}]*\}/g,'').replace(/^[-–]\s*/,'').toLowerCase().replace(/\s+/g,' ');if(seen.has(k))return false;seen.add(k);return true}).join('\n')};
+  const fmtSub=t=>esc(t).replace(/&lt;(\/?)(i|b|u)&gt;/g,'<$1$2>').replace(/&lt;[^&]*&gt;|\{[^}]*\}/g,'').replace(/\n/g,'<br>');
   function renderSub(){
-    const t=Eng.time()-Subs.delay;const c=Subs.cues.find(c=>t>=c.s&&t<=c.e)||null;
-    if(c===lastCue)return;lastCue=c;
-    subBox.innerHTML=c?esc(c.text).replace(/&lt;(\/?)(i|b|u)&gt;/g,'<$1$2>').replace(/&lt;[^&]*&gt;|\{[^}]*\}/g,'').replace(/\n/g,'<br>'):'';
+    const t=Eng.time()-Subs.delay;const txt=uniqLines(Subs.cues.filter(c=>t>=c.s&&t<=c.e).map(c=>c.text).join('\n'));
+    if(txt===lastCue)return;lastCue=txt;
+    subBox.innerHTML=txt?fmtSub(txt):'';
   }
   async function loadSub(i,silent){
     const s=Subs.list[i];if(!s)return;
@@ -2214,7 +2240,7 @@ const Player={ctx:null,hideT:null,saveT:null};
       else if(String(val).startsWith('emb:')){clearSubs();Subs.cur=val;window.SessaoNative.selectText(+String(val).slice(4));toast('Legenda ativada.')}
       else loadSub(val)},{above:true});
   }
-  window.__nativeCue=t=>{if(String(Subs.cur).startsWith('emb:'))subBox.innerHTML=esc(t||'').replace(/\n/g,'<br>')};
+  window.__nativeCue=t=>{if(String(Subs.cur).startsWith('emb:'))subBox.innerHTML=fmtSub(uniqLines(t))};
   function audioMenu(retry){
     if(NATIVE&&!window.SessaoNative.textTracks){toast('Seu app da TV ainda é a versão antiga do player. Instale o sessao-tv.apk novo (1.1.0) com o instalar-na-tv.bat para trocar o áudio.',6000);return}
     const tr=Eng.audio();const c=Player.ctx;
