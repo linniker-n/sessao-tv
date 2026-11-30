@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=1920, height=1080">
 <title>Sessão TV</title>
-<meta name="sessao-build" content="28">
+<meta name="sessao-build" content="29">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://image.tmdb.org" crossorigin>
 <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
@@ -1867,8 +1867,11 @@ function probeOne(e,list,tok){
   setTimeout(done,12000);e._done=done;
   try{B.probeAudio(id,e._url)}catch(x){done()}
 }
+/* o servidor do debrid recusa quando chegam pedidos demais juntos (erro 429): 3 de cada vez, e uma pausa depois de cada recusa */
 function runProbes(list,tok){
-  while(Streams.probing<4&&Streams.probeQ.length){
+  const wait=(Streams.cool||0)-Date.now();
+  if(wait>0){clearTimeout(Streams.coolT);Streams.coolT=setTimeout(()=>runProbes(list,tok),wait);return}
+  while(Streams.probing<3&&Streams.probeQ.length){
     const e=Streams.probeQ.shift();if(tok!==Streams.tok||!e.isConnected||e._run)continue;
     probeOne(e,list,tok);
   }
@@ -1884,6 +1887,13 @@ function probeWait(e,ms){
 window.__probe=(id,r)=>{
   const e=Streams.probeMap[id];if(!e)return;const d=e._done;
   try{console.log('[probe]',String(e._key||e._url||'').slice(0,80),JSON.stringify(r).slice(0,400))}catch(x){}
+  /* recusado por excesso de pedidos: espera um pouco e confere de novo (até 3 vezes) */
+  if(r&&!r.ok&&/\b429\b/.test(r.err||'')&&(e._tries||0)<3){
+    e._tries=(e._tries||0)+1;delete Streams.probeMap[id];Streams.probing--;e._run=false;
+    Streams.cool=Math.max(Streams.cool||0,Date.now()+1500*e._tries);
+    const list=e.parentElement,tok=Streams.tok;if(e.isConnected){Streams.probeQ.unshift(e);runProbes(list,tok)}
+    return;
+  }
   const v=r&&r.ok?audVerdict(r.audio):null;
   if(v!=null){e._pt=v;AudC.set(e._key,v)}
   paintPT(e);
