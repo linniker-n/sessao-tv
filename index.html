@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=1920, height=1080">
 <title>Sessão TV</title>
-<meta name="sessao-build" content="27">
+<meta name="sessao-build" content="28">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://image.tmdb.org" crossorigin>
 <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
@@ -616,9 +616,9 @@ function tget(path,params={}){
   return pr;
 }
 /* sinopse sempre em português: o que vier em inglês é traduzido na hora (e guardado) */
-const EN_W=/\b(the|and|of|to|his|her|their|with|is|who|when|after|for|in|on|an|they|he|she|from|by|that|but|was|are|must|while)\b/gi;
+const EN_W=/\b(the|and|of|to|his|her|their|with|is|who|when|after|for|in|on|an|they|he|she|from|by|that|but|was|are|must|while|this|into|has|have|be|will|its|about|over|where|which|being|world|after|before|life|young|family|finds|follows|must)\b/gi;
 const PT_W=/\b(de|que|os|da|das|dos|em|um|uma|para|com|não|seu|sua|ele|ela|quando|após|pelo|pela|na|mas|sobre)\b/gi;
-function isEN(t){t=String(t||'');if(t.length<25||/[ãõçáéíóúâêôà]/i.test(t))return false;const en=(t.match(EN_W)||[]).length,pt=(t.match(PT_W)||[]).length;return en>=3&&en>pt*1.5}
+function isEN(t){t=String(t||'');if(t.length<25||/[ãõçáéíóúâêôà]/i.test(t))return false;const en=(t.match(EN_W)||[]).length,pt=(t.match(PT_W)||[]).length;return (en>=3&&en>pt*1.5)||(en>=2&&pt===0)}
 const TRC=new Map();
 function toPT(t){
   t=String(t||'');if(!isEN(t))return Promise.resolve(t);
@@ -650,7 +650,6 @@ const bgOf=it=>it.background||(isTT(it.id)?mh('background',it.id):null);
 const heroOf=it=>it.hero||bgOf(it);
 
 /* categorias: cada fileira tem a versão TMDB (precisa) e a versão Cinemeta (com filtro de gêneros) */
-const D=(p,min=150)=>({sort_by:'popularity.desc','vote_count.gte':min,include_adult:false,...p});
 const R=(title,t,c)=>({title,t,c});
 const ci=(type,cat,genre,ex)=>({type,cat,extra:genre?'genre='+genre:'',ex});
 const Y=new Date().getFullYear();
@@ -789,7 +788,7 @@ async function metaTMDB(it){
     /* episódio sem sinopse em português: pega a em inglês (a tela traduz) */
     const fillEn=async(n,eps)=>{if(!eps.some(e=>!e.overview))return eps;
       try{const en=await tget(`/tv/${id}/season/${n}`,{language:'en-US'});const by={};(en.episodes||[]).forEach(e=>by[e.episode_number]=e);
-        eps.forEach(e=>{const x=by[e.episode_number];if(!x)return;if(!e.overview)e.overview=x.overview;if((!e.name||/^Episódio \d+$/i.test(e.name))&&x.name&&!/^Episode \d+$/i.test(x.name))e.name=x.name})}catch(e){}
+        eps.forEach(e=>{const x=by[e.episode];if(!x)return;if(!e.overview)e.overview=x.overview;if((!e.name||/^Episódio \d+$/i.test(e.name))&&x.name&&!/^Episode \d+$/i.test(x.name))e.name=x.name})}catch(e){}
       return eps};
     m.loadSeason=n=>{if(!sc.has(n))sc.set(n,tget(`/tv/${id}/season/${n}`).then(sj=>fillEn(n,(sj.episodes||[]).map(e=>({
       id:imdb?`${imdb}:${n}:${e.episode_number}`:null,season:n,episode:e.episode_number,name:e.name,overview:e.overview,released:e.air_date||null,runtime:e.runtime||null,
@@ -1072,7 +1071,7 @@ function makePoster(it){
 const STEP=382;
 /* a fileira só desliza quando o foco chega na borda (como no Free My TV) */
 function bindTrack(track,step){
-  track._first=0;track._step=step;
+  track._first=0;
   track.onFocusIn=el=>{
     const i=[...track.children].indexOf(el);if(i<0)return;track._idx=i;
     const vp=track.closest('.rowsvp,.epvp');const n=Math.max(1,Math.floor(((vp&&vp.clientWidth)||1700)-48)/step|0);
@@ -1202,11 +1201,9 @@ function buildScreens(){
   const tr=(mt,win='week')=>({type:mt,path:`/trending/${mt}/${win}`,sort0:'trend',disc:{[mt]:{}}});
   const g=(mt,p,min)=>({type:mt,sort0:'trend',disc:{[mt]:p},min:min!=null?{[mt]:min}:null});
   const top=mt=>({type:mt,path:`/${mt}/top_rated`,sort0:'rating',disc:{[mt]:{}}});
-  /* "em alta": o que está mais popular agora nos streamings famosos do Brasil, sem animação/anime */
+  /* streamings famosos no Brasil (usado nas fileiras de anime, animação e infantil) */
   const ago=d=>new Date(Date.now()-d*864e5).toISOString().slice(0,10);
   const HOTP={with_watch_providers:'8|337|119|1899|384|350|307|531',watch_region:'BR'};
-  const hotP=mt=>mt==='movie'?{...HOTP,without_genres:'16','primary_release_date.gte':ago(730)}:{...HOTP,without_genres:'16,10762','air_date.gte':ago(150)};
-  const hot=mt=>({type:mt,sort0:'trend',disc:{[mt]:hotP(mt)},min:{[mt]:mt==='movie'?40:15}});
   /* fileiras próprias para o que fica fora do "em alta": anime, animação e infantil, também só dos streamings */
   const kidsR={
     anime:()=>R('Animes em alta',g('tv',{...HOTP,with_genres:'16',with_original_language:'ja','air_date.gte':ago(365)},10),null),
@@ -1214,16 +1211,6 @@ function buildScreens(){
     animMv:()=>R('Animações em alta',g('movie',{...HOTP,with_genres:'16','primary_release_date.gte':ago(1460)},30),ci('movie','top','Animation',['Horror'])),
     kids:()=>R('Infantil',g('tv',{...HOTP,with_genres:'10762'},10),null)
   };
-  const hotPages=(mt,n)=>Promise.all(Array.from({length:n},(_,i)=>tget('/discover/'+mt,{include_adult:false,sort_by:'popularity.desc','vote_count.gte':mt==='movie'?40:15,...hotP(mt),page:i+1}).catch(()=>({})))).then(js=>js.flatMap(j=>(j.results||[]).filter(r=>r.backdrop_path||r.poster_path).map(r=>normT(r,mt))));
-  /* em alta hoje: o top do dia do TMDB, mas só o que está nesses streamings (e sem anime) */
-  const mixTrend={type:'mix',sort0:'trend',disc:{movie:{},tv:{}},load:async()=>{
-    const [trd,hm,ht]=await Promise.all([Promise.all([1,2,3].map(page=>tget('/trending/all/day',{page}).catch(()=>({})))),hotPages('movie',5),hotPages('tv',5)]);
-    const pool=new Map([...hm,...ht].map(it=>[it.id,it]));
-    const today=trd.flatMap(j=>j.results||[]).filter(r=>(r.media_type==='movie'||r.media_type==='tv')&&!(r.genre_ids||[]).includes(16)&&r.original_language!=='ja')
-      .map(r=>normT(r,r.media_type)).filter(it=>pool.has(it.id));
-    const seen=new Set(today.map(x=>x.id));
-    return [...today,...[...pool.values()].filter(x=>!seen.has(x.id)).sort(CMP.trend)];
-  }};
   const mixBR={type:'mix',sort0:'trend',disc:{movie:{with_origin_country:'BR'},tv:{with_origin_country:'BR'}},min:{movie:30,tv:10}};
   /* catálogos por streaming no Brasil (TMDB, onde cada título está disponível) */
   const SV=[['Netflix','8','213'],['Disney+','337','2739'],['Prime Video','119','1024'],['Max','1899|384','49|3186|6783'],['Apple TV+','350','2552'],['Globoplay','307',null],['Paramount+','531','4330']];
@@ -1612,7 +1599,8 @@ setInterval(()=>{if(!Layers.top())stAutoSync(30)},60000);
   const RES={stream:'Streams',subtitles:'Legendas',catalog:'Catálogos',meta:'Detalhes'};
   const tog=(id,key,label)=>{const b=$(id);const on=store.get(key,true);b.innerHTML=`<span>${label}: <b>${on?'ligado':'desligado'}</b></span>`;b.onEnter=()=>{store.set(key,!store.get(key,true));Settings.render();if(key==='syncLib')rebuildAfterSync()}};
   Settings.render=()=>{
-    $('#buildPill').textContent='versão '+APP_BUILD+(window.SessaoNative?' · atualiza sozinho · player '+(window.SessaoNative.textTracks?'ExoPlayer':'antigo (reinstale o APK)'):'');
+    {const B=window.SessaoNative,nv=B&&B.nativeVersion?B.nativeVersion():0;
+      $('#buildPill').textContent='versão '+APP_BUILD+(B?' · atualiza sozinho · app da TV '+(nv>=5?'com proteção de atualização':nv?'desatualizado (rode o instalar-na-tv.bat)':'antigo'):'')}
     const auth=Sync.auth();
     $('#stLogin').style.display=auth?'none':'';$('#stLogged').style.display=auth?'':'none';
     const p=$('#stPill');p.className='pill '+(auth?'ok':'no');p.textContent=auth?'conectada':'não conectada';
@@ -1832,30 +1820,6 @@ Episodes.open=async(it,season,episode)=>{
 };
 
 /* ================= fontes (addons de streams) ================= */
-/* sincronia automática: acha o atraso (e a velocidade) da legenda que mais casa com os trechos de fala do áudio */
-function alignSubs(e,t0,step,cues){
-  const n=e.length;if(n<200)return null;
-  const srt=Array.from(e).sort((a,b)=>a-b),lo=srt[Math.floor(n*.15)],hi=srt[Math.floor(n*.95)];if(hi-lo<6)return null;
-  const thr=lo+.4*(hi-lo);const v=new Float32Array(n);for(let i=0;i<n;i++)v[i]=e[i]>thr?1:0;
-  /* junta pausas curtas dentro da mesma fala (até 0,3 s) */
-  for(let i=0,last=-1;i<n;i++){if(v[i]){if(last>=0&&i-last>1&&i-last<=15)for(let j=last+1;j<i;j++)v[j]=1;last=i}}
-  let m=0;for(let i=0;i<n;i++)m+=v[i];m/=n;const P=new Float64Array(n+1);for(let i=0;i<n;i++)P[i+1]=P[i]+(v[i]-m);
-  const t1=t0+n*step,R=25,sum=(a,b)=>{a=Math.max(0,Math.min(n,Math.round(a)));b=Math.max(0,Math.min(n,Math.round(b)));return b>a?P[b]-P[a]:0};
-  let best=null;
-  for(const k of [1,25000/23976,23976/25000]){
-    const cs=cues.map(c=>[c.s*k,c.e*k]).filter(c=>c[1]>t0-R&&c[0]<t1+R);if(cs.length<6)continue;
-    const sc=[];
-    for(let d=-R;d<=R+1e-9;d+=step){let x=0;for(const c of cs)x+=sum((c[0]+d-t0)/step,(c[1]+d-t0)/step);sc.push([x,d])}
-    let mu=0;sc.forEach(q=>mu+=q[0]);mu/=sc.length;let sd=0;sc.forEach(q=>sd+=(q[0]-mu)**2);sd=Math.sqrt(sd/sc.length)||1;
-    const top=sc.reduce((a,b)=>b[0]>a[0]?b:a);const z=(top[0]-mu)/sd;
-    /* o segundo melhor pico (longe do primeiro) mostra se a resposta é confiável */
-    const far=sc.filter(q=>Math.abs(q[1]-top[1])>1.5).reduce((a,b)=>b[0]>a[0]?b:a,[-1e9,0]);
-    const cand={k,d:Math.round(top[1]*100)/100,z,ratio:far[0]>0?top[0]/far[0]:9,cues:cs.length};
-    if(!best||cand.z>best.z*(k===1?1:1.08))best=cand;
-  }
-  if(best)best.ok=(best.z>=3.5&&best.ratio>=1.12)||(best.z>=2.5&&best.ratio>=1.5);
-  return best;
-}
 const Streams={ctx:null,tok:0,probeQ:[],probing:0,probeN:0,probeMap:{}};
 /* nota de cada fonte: link direto > áudio PT-BR > qualidade (4K > 1080p > 720p > 480p) > já em cache */
 function streamInfo(s){
@@ -2110,7 +2074,7 @@ const Player={ctx:null,hideT:null,saveT:null};
     try{
       const r=await fetch(s.url);if(!r.ok)throw 0;const buf=await r.arrayBuffer();let txt;
       try{txt=new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch(e){txt=new TextDecoder('windows-1252').decode(buf)}
-      Subs.cues=parseCues(txt);Subs.cur=i;Subs.delay=0;Subs.syncMsg='';lastCue=undefined;
+      Subs.cues=parseCues(txt);Subs.cur=i;Subs.delay=0;lastCue=undefined;
       const c=Subs.ctx||Player.ctx||{},vf=srcFps([c.srcFile,c.srcDesc,c.srcName].join(' '));
       if(s.fpsMilli&&Math.abs(s.fpsMilli-vf)>300){const f=s.fpsMilli/vf;Subs.cues.forEach(q=>{q.s*=f;q.e*=f})}
       renderSub();
@@ -2192,34 +2156,6 @@ const Player={ctx:null,hideT:null,saveT:null};
     return false;
   };
   const fmtD=d=>(d>0?'+':d<0?'−':'')+Math.abs(d).toFixed(2).replace(/0$/,'').replace(/\.0$/,'').replace(/^$/,'0')+' s';
-  function autoSync(){
-    const B=window.SessaoNative,c=Player.ctx;
-    if(!(NATIVE&&B&&B.speechMap)){toast('A sincronia automática precisa do app da TV na versão 1.2.0. Rode o instalar-na-tv.bat.',6000);return}
-    if(typeof Subs.cur!=='number'||!Subs.cues.length){toast('Escolha uma legenda primeiro.');return}
-    if(!c||!c.url){toast('Não achei o endereço do vídeo.');return}
-    const now=Eng.time(),from=Math.max(0,now-45),dur=80,tok=Subs.syncTok=(Subs.syncTok||0)+1,which=Subs.cur;
-    let lang='';try{const a=Eng.audio()||[];const on=a.find(t=>t.on);lang=(on&&on.lang)||''}catch(e){}
-    toast('Sincronizando a legenda com a fala do filme…',5000);Subs.syncMsg='analisando…';const t0=Date.now();
-    console.log('[sync] inicio',Math.round(from),'s');
-    window.__speech=r=>{
-      console.log('[sync] audio',r&&r.ok,r&&r.err,r&&r.e&&r.e.length,'em',Date.now()-t0,'ms');
-      if(tok!==Subs.syncTok||Subs.cur!==which)return;
-      if(!r||!r.ok){Subs.syncMsg='erro';toast('Não consegui ouvir o áudio deste arquivo'+(r&&r.err?' ('+r.err+')':'')+'. Use o ajuste manual.',6000);return}
-      const dec=b64=>{const bin=atob(b64),e=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)e[i]=bin.charCodeAt(i);return e};
-      const t0s=r.start/1000,st=r.step/1000;
-      console.log('[sync-raw]'+JSON.stringify({start:t0s,step:st,e:r.e,b:r.b||'',cues:Subs.cues.filter(q=>q.e>t0s-40&&q.s<t0s+st*(r.e.length*.75)+40).map(q=>[+q.s.toFixed(2),+q.e.toFixed(2)])}));
-      const cands=[alignSubs(dec(r.e),t0s,st,Subs.cues)];if(r.b)cands.push(alignSubs(dec(r.b),t0s,st,Subs.cues));
-      const res=cands.filter(Boolean).sort((a,b)=>(b.ok-a.ok)||(b.z-a.z))[0]||null;
-      console.log('[sync]',JSON.stringify(res));
-      Subs.syncMsg=res&&res.ok?(res.d?fmtD(res.d):'já estava certa'):'sem certeza';
-      if(!res||!res.ok){toast('Não tive certeza do ajuste neste trecho (pouca fala). Tente de novo numa cena com diálogo ou ajuste manualmente.',6500);return}
-      if(res.k!==1)Subs.cues.forEach(q=>{q.s*=res.k;q.e*=res.k});
-      Subs.delay=res.d;lastCue=undefined;renderSub();
-      toast('Legenda sincronizada'+(res.d?' ('+fmtD(res.d)+')':'')+'.',3500);
-    };
-    try{B.speechMap(c.url,Math.round(from*1000),dur*1000,lang)}catch(e){toast('Não consegui iniciar a sincronia.')}
-  }
-  Player.autoSync=autoSync;
   function syncMenu(){
     Menu.value(subB,{above:true,head:'Use ◀ ▶ para ajustar de 0,1 em 0,1 s. Para a esquerda a legenda aparece antes, para a direita depois.',step:.1,
       get:()=>Subs.delay,set:v=>{Subs.delay=Math.round(Math.max(-30,Math.min(30,v))*100)/100;lastCue=undefined;renderSub()},
@@ -2234,7 +2170,6 @@ const Player={ctx:null,hideT:null,saveT:null};
       const tag=s.m==='h'?' · mesma versão':s._m>=150?' · combina com o vídeo':f?' · '+({bluray:'Blu-ray',web:'WEB',dvd:'DVD',tv:'TV'}[f]):'';return [i,`${l} ${cnt[l]}${tag}`]})];
     Menu.open(subB,opts,Subs.cur,val=>{
       if(val==='sync'){setTimeout(syncMenu,30);return}
-      if(val==='auto'){autoSync();return}
       if(NATIVE&&window.SessaoNative.selectText)window.SessaoNative.selectText(-1);
       if(val==='off'){clearSubs();toast('Legenda desligada.')}
       else if(String(val).startsWith('emb:')){clearSubs();Subs.cur=val;window.SessaoNative.selectText(+String(val).slice(4));toast('Legenda ativada.')}
@@ -2461,6 +2396,8 @@ if(window.SessaoNative){const bm=$('.brand b');const li=new Image();li.onload=()
     catch(e2){MODE='demo';banner('Modo demonstração: sem acesso aos catálogos daqui. Abra o arquivo no Chrome ou na TV com internet.')}
   }
   buildScreens();Screens.show('home');
+  /* avisa o app da TV que esta versão abriu direito; se não avisar, ele volta sozinho para a versão anterior */
+  try{const B=window.SessaoNative;if(B&&B.bootOk)B.bootOk(APP_BUILD)}catch(e){}
   if(Sync.auth()){
     const before=JSON.stringify(addonRows());
     fullSync().then(()=>{
