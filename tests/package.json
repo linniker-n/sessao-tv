@@ -1,0 +1,21 @@
+{
+  "name": "sessao-tv-testes",
+  "version": "1.0.0",
+  "description": "Testes da interface do Sessão",
+  "main": "index.js",
+  "scripts": {
+    "test": "node run.js",
+    "morto": "node deadcode.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "acorn": "^8.19.0",
+    "acorn-walk": "^8.3.5"
+  },
+  "private": true,
+  "devDependencies": {
+    "playwright": "^1.48.2"
+  }
+}
