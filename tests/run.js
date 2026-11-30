@@ -58,6 +58,15 @@ const layers = page => page.evaluate(() => Layers.stack.map(l => l.id));
     ok(/demonstração/.test(l[l.length - 1]), 'demo devia ser a última');
   });
 
+  await test('fontes: recusa do servidor (429) confere de novo depois de uma pausa', async page => {
+    await open(page, { login: true, rate429: true });
+    await page.evaluate(() => Streams.open({ metaId: 'tt1', type: 'series', videoId: 'tt1:1:1', season: 1, episode: 1, name: 'Série', sub: 'T1:E1' }));
+    await wait(9000);
+    const r = await page.evaluate(() => ({ calls: __t.calls, l: [...document.querySelectorAll('#streams .src')].map(e => e.querySelector('.sn').textContent) }));
+    ok(Object.values(r.calls).every(n => n === 2), 'cada arquivo devia ser conferido 2 vezes: ' + JSON.stringify(r.calls));
+    ok(/PT-BR ✓/.test(r.l[0]) && r.l.some(x => /sem PT-BR/.test(x)), 'resultado depois da nova tentativa: ' + r.l.slice(0, 3).join(' / '));
+  });
+
   await test('fontes: OK numa fonte ainda em conferência espera o resultado', async page => {
     await open(page, { login: true, probeDelay: 1800 });
     await page.evaluate(() => Streams.open({ metaId: 'tt1', type: 'series', videoId: 'tt1:1:1', season: 1, episode: 1, name: 'Série', sub: 'T1:E1' }));
