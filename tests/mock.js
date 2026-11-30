@@ -100,7 +100,10 @@ function fakeBridge(page, o = {}) {
       textTracks: () => '[]', selectText(i) { __t.selT.push(i) }, selectAudio(i) { __t.selA = i },
       getVolume: () => 1, setVolume() {}, openExternal() {}, sound() {},
       nativeVersion: () => 5, bootOk(b) { __t.bootOk.push(b) },
-      probeAudio(id, url) { const k = url.split('/').pop(); setTimeout(() => window.__probe(id, { ok: true, audio: (L[k] || []).map(l => ({ lang: l, set: true })) }), o.probeDelay || 200) }
+      probeAudio(id, url) { const k = url.split('/').pop(); __t.probes = (__t.probes || 0) + 1; __t.calls = __t.calls || {}; __t.calls[k] = (__t.calls[k] || 0) + 1;
+        /* com o rate429 ligado, o servidor recusa a primeira conferência de cada arquivo, como o TorBox faz */
+        const res = o.rate429 && __t.calls[k] === 1 ? { ok: false, err: 'java.lang.Exception: http 429' } : { ok: true, audio: (L[k] || []).map(l => ({ lang: l, set: true })) };
+        setTimeout(() => window.__probe(id, res), o.probeDelay || 200) }
     };
     if (o.login) localStorage.setItem('sessao:stAuth', JSON.stringify({ key: 'AK', email: 'eu@x.com' }));
   }, o);
