@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=1920, height=1080">
 <title>Sessão TV</title>
-<meta name="sessao-build" content="29">
+<meta name="sessao-build" content="31">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://image.tmdb.org" crossorigin>
 <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
@@ -160,6 +160,20 @@ img{user-select:none;-webkit-user-drag:none}
 .chip{height:54px;padding:0 24px;border-radius:30px;background:rgba(255,255,255,.1);display:flex;align-items:center;font:600 22px var(--fh);color:#ccc;cursor:pointer;white-space:nowrap;flex:0 0 auto}
 .chip.sel{background:rgba(255,255,255,.25);color:#fff}
 .chip.focused{background:#fff;color:#000}
+/* gêneros: cada gênero é uma pilha de 3 capas */
+#s-genres .gtabs{position:absolute;left:170px;top:162px;display:flex;gap:12px}
+.gs{position:relative;width:300px;height:338px;cursor:pointer;flex:0 0 auto}
+.gs .gst{position:relative;width:300px;height:268px}
+.gs .gst i{position:absolute;left:78px;top:18px;width:144px;height:216px;border-radius:12px;background:#1d1d27 center/cover no-repeat;box-shadow:0 10px 28px rgba(0,0,0,.55);transition:transform .25s var(--ease),box-shadow .2s}
+.gs .gst i:nth-child(1){transform:translateX(-56px) rotate(-9deg) scale(.9);filter:brightness(.55)}
+.gs .gst i:nth-child(2){transform:translateX(56px) rotate(9deg) scale(.9);filter:brightness(.55)}
+.gs .gst i:nth-child(3){z-index:2}
+.gs.focused .gst i:nth-child(1){transform:translateX(-80px) rotate(-14deg) scale(.92)}
+.gs.focused .gst i:nth-child(2){transform:translateX(80px) rotate(14deg) scale(.92)}
+.gs.focused .gst i:nth-child(3){transform:scale(1.08);box-shadow:0 0 0 4px #fff,0 16px 40px rgba(0,0,0,.6)}
+.gs .gst.skel i{background:linear-gradient(100deg,#17171f 30%,#22222c 50%,#17171f 70%);background-size:300% 100%;animation:sh 1.4s infinite linear}
+.gs .gn{text-align:center;font:600 26px var(--fh);color:#a9a9b5;margin-top:10px}
+.gs.focused .gn{color:#fff}
 .epvp{position:absolute;left:146px;right:0;top:782px;height:298px;overflow:hidden}
 .ep{flex:0 0 auto;width:400px;cursor:pointer;transition:transform .18s var(--ease)}
 .ep .th{position:relative;width:400px;height:225px;border-radius:12px;overflow:hidden;background:#1d1d27}
@@ -446,6 +460,11 @@ html.native-play .layer:not(#player):not(#menu){visibility:hidden!important}
         <div class="sugg" data-group="sugg"></div>
         <div class="gridvp" style="left:700px;top:150px;right:20px;bottom:0"><div class="grid" data-group="sgrid" data-cols="3"></div></div>
       </section>
+      <section class="screen" id="s-genres">
+        <h2 class="ptitle">Gêneros</h2>
+        <div class="gtabs" data-group="gtabs"></div>
+        <div class="gridvp" style="left:150px;top:250px;right:30px;bottom:0"><div class="grid" data-group="ggrid" data-cols="5"></div></div>
+      </section>
       <section class="screen" id="s-watched">
         <h2 class="ptitle">Assistidos</h2>
         <div class="psub">Do mais recente para o mais antigo</div>
@@ -564,6 +583,7 @@ const IC={
   history:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
   search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>',
+  stack:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8.5" width="16" height="12.5" rx="2"/><path d="M6.5 5.5h11M9 2.5h6"/></svg>',
   movie:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>',
   tv:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="13" rx="2"/><path d="m8 2 4 4 4-4"/></svg>',
   list:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
@@ -661,13 +681,17 @@ const CMP={
   recent:(a,b)=>String(b.date||'').localeCompare(String(a.date||'')),
   alpha:(a,b)=>String(a.name).localeCompare(String(b.name),'pt-BR',{sensitivity:'base',numeric:true})
 };
+/* filmes e séries da Índia (hindi, télugo, tâmil...) ficam fora das fileiras: no TMDB eles têm popularidade enorme
+   por causa do público indiano e muitos estão no catálogo brasileiro da Prime e da Netflix. A busca continua achando. */
+const INDIA=new Set(['hi','te','ta','ml','kn','bn','mr','pa','gu','or','as','ur','bh']);
+const notIndian=r=>!INDIA.has(r.original_language)&&!(r.origin_country||[]).includes('IN');
 function pathPager(path,params,mt){
   let page=0,done=false;
   return {get done(){return done},async next(){
     if(done)return [];page++;
     const j=await tget(path,{...params,page});
     if(page>=Math.min(j.total_pages||1,40))done=true;
-    return (j.results||[]).map(r=>({r,mt:mt||r.media_type})).filter(x=>(x.mt==='movie'||x.mt==='tv')&&(x.r.backdrop_path||x.r.poster_path)).map(x=>normT(x.r,x.mt));
+    return (j.results||[]).map(r=>({r,mt:mt||r.media_type})).filter(x=>(x.mt==='movie'||x.mt==='tv')&&(x.r.backdrop_path||x.r.poster_path)&&(/^\/search\//.test(path)||notIndian(x.r))).map(x=>normT(x.r,x.mt));
   }};
 }
 function mergePager(ps,cmp){
@@ -1222,11 +1246,11 @@ function buildScreens(){
   /* em alta hoje de verdade: ranking diário do TMDB, ficando só o que está na assinatura dos streamings famosos no Brasil */
   const BIG=/netflix|disney|prime video|amazon|\bmax\b|hbo|apple tv|globoplay|paramount/i;
   const trendSt=mt=>async()=>{
-    const ck='trend2:'+mt,c=store.get(ck,null);if(c&&Date.now()-c.t<3*3600e3&&c.items.length)return c.items;
+    const ck='trend3:'+mt,c=store.get(ck,null);if(c&&Date.now()-c.t<3*3600e3&&c.items.length)return c.items;
     const out=[],seen=new Set();
     for(const win of ['day','week']){
       const js=await Promise.all([1,2,3,4].map(page=>tget(`/trending/${mt}/${win}`,{page}).catch(()=>({}))));
-      const cand=js.flatMap(j=>j.results||[]).filter(r=>!seen.has(r.id)&&seen.add(r.id)&&!(r.genre_ids||[]).includes(16)&&(r.backdrop_path||r.poster_path)).slice(0,60);
+      const cand=js.flatMap(j=>j.results||[]).filter(r=>!seen.has(r.id)&&seen.add(r.id)&&!(r.genre_ids||[]).includes(16)&&notIndian(r)&&(r.backdrop_path||r.poster_path)).slice(0,60);
       for(let i=0;i<cand.length&&out.length<24;i+=8){
         const ok=await Promise.all(cand.slice(i,i+8).map(r=>tget(`/${mt}/${r.id}/watch/providers`).then(w=>{const br=(w.results||{}).BR||{};return (br.flatrate||[]).some(p=>BIG.test(p.provider_name||''))}).catch(()=>false)));
         cand.slice(i,i+8).forEach((r,k)=>{if(ok.at(k)&&out.length<24)out.push(normT(r,mt))});
@@ -1552,6 +1576,48 @@ Screens.map.watched={onShow(){
   ws.slice(0,120).forEach(e=>grid.append(makeCard({...(e.item||{}),id:e.id,type:e.type,name:e.sub&&e.type==='series'?`${e.name} · ${e.sub}`:e.name,poster:e.poster,background:e.background,badge:whenTxt(e.t)})));
 }};
 $('#s-watched')._default=()=>$('#s-watched .card');
+/* ================= gêneros (pilhas de capas, separado em filmes e séries) ================= */
+const GENRES={
+  movie:[[28,'Ação'],[12,'Aventura'],[35,'Comédia'],[18,'Drama'],[27,'Terror'],[53,'Suspense'],[878,'Ficção científica'],[10749,'Romance'],[80,'Crime'],
+    [16,'Animação'],[10751,'Família'],[14,'Fantasia'],[9648,'Mistério'],[99,'Documentário'],[10752,'Guerra'],[36,'História'],[10402,'Música'],[37,'Faroeste']],
+  tv:[[10759,'Ação e aventura'],[35,'Comédia'],[18,'Drama'],[80,'Crime'],[9648,'Mistério'],[10765,'Ficção e fantasia'],[16,'Animação'],[10751,'Família'],
+    [10762,'Infantil'],[99,'Documentário'],[10764,'Reality'],[10766,'Novela'],[10768,'Guerra e política'],[37,'Faroeste']]
+};
+const Genres={mt:'movie',tok:0};
+(function(){
+  const scr=$('#s-genres'),tabs=$('.gtabs',scr),grid=$('.grid',scr);bindGrid(grid);
+  const minVotes=mt=>mt==='movie'?300:80;
+  /* as 3 capas de cada gênero: os mais populares, sem repetir capa entre gêneros (guardado por 12 h) */
+  async function covers(mt){
+    const ck='gcov:'+mt,c=store.get(ck,null);if(c&&Date.now()-c.t<12*3600e3)return c.v;
+    const lists=await Promise.all(GENRES[mt].map(([id])=>tget('/discover/'+mt,{with_genres:id,sort_by:'popularity.desc','vote_count.gte':minVotes(mt),include_adult:false})
+      .then(j=>(j.results||[]).filter(r=>r.poster_path&&notIndian(r))).catch(()=>[])));
+    const used=new Set(),v={};
+    GENRES[mt].forEach(([id],i)=>{const pick=[];for(const r of lists[i]){if(pick.length===3)break;if(!used.has(r.id)){used.add(r.id);pick.push(TIMG+'w342'+r.poster_path)}}
+      for(const r of lists[i]){if(pick.length===3)break;const u=TIMG+'w342'+r.poster_path;if(!pick.includes(u))pick.push(u)}v[id]=pick});
+    if(Object.values(v).some(x=>x.length))store.set(ck,{t:Date.now(),v});
+    return v;
+  }
+  function render(focus){
+    const mt=Genres.mt,tok=++Genres.tok;
+    $$('.chip',tabs).forEach(c=>c.classList.toggle('sel',c.mt===mt));
+    grid.innerHTML='';grid.style.transform='';grid._last=null;
+    if(MODE!=='tmdb'){grid.append(h('div',{class:'empty'},'Os gêneros precisam do TMDB, que não respondeu agora. Tente de novo daqui a pouco.'));return}
+    GENRES[mt].forEach(([id,name])=>{
+      const st=h('div',{class:'gst skel'},h('i'),h('i'),h('i'));
+      const el=focusable(h('div',{class:'gs'},st,h('div',{class:'gn'},name)),()=>SeeAll.open({title:`${name} · ${mt==='movie'?'Filmes':'Séries'}`,
+        t:{type:mt,sort0:'trend',disc:{[mt]:{with_genres:String(id)}},min:{[mt]:minVotes(mt)}}}));
+      el.gid=id;grid.append(el);
+    });
+    if(focus)Nav.focus($('.gs',grid));
+    covers(mt).then(v=>{if(tok!==Genres.tok)return;$$('.gs',grid).forEach(el=>{const p=v[el.gid]||[],st=$('.gst',el);st.classList.remove('skel');
+      $$('i',st).forEach((x,k)=>{const u=p[[1,2,0][k]];if(u)x.style.backgroundImage=`url("${u}")`})})}).catch(()=>{});
+  }
+  [['movie','Filmes'],['tv','Séries']].forEach(([mt,label])=>{const c=focusable(h('div',{class:'chip'},label));c.mt=mt;
+    c.onEnter=()=>{if(Genres.mt!==mt){Genres.mt=mt;render(false)}};tabs.append(c)});
+  scr._default=()=>$('.gs',grid)||$('.chip',tabs);
+  Screens.map.genres={onShow(){if(!grid.children.length||grid.dataset.mode!==MODE){grid.dataset.mode=MODE;render(false)}}};
+})();
 Screens.map.mylist={onShow(){
   const grid=$('#s-mylist .grid');bindGrid(grid);grid.innerHTML='';grid.style.transform='';
   const ml=List.items();
@@ -1664,7 +1730,7 @@ function rebuildAfterSync(){if(!Screens.map.home)return;buildScreens();if(['home
 /* menu lateral */
 (function(){
   const side=$('#side .sideinner');
-  [['search','Buscar',IC.search],['home','Início',IC.home],['movies','Filmes',IC.movie],['series','Séries',IC.tv],['mylist','Minha lista',IC.list],['watched','Assistidos',IC.history],['settings','Ajustes',IC.gear]]
+  [['search','Buscar',IC.search],['home','Início',IC.home],['movies','Filmes',IC.movie],['series','Séries',IC.tv],['genres','Gêneros',IC.stack],['mylist','Minha lista',IC.list],['watched','Assistidos',IC.history],['settings','Ajustes',IC.gear]]
   .forEach(([k,label,ic])=>{
     const el=focusable(h('div',{class:'si','data-s':k,html:ic+`<span>${label}</span>`}),()=>Screens.show(k));
     el.onKey=d=>{if(d==='right'){const e=Screens.entry();if(e&&!e.closest('#side'))Nav.focus(e);return true}return false};
