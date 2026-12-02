@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=1920, height=1080">
 <title>Sessão TV</title>
-<meta name="sessao-build" content="31">
+<meta name="sessao-build" content="32">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://image.tmdb.org" crossorigin>
 <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
@@ -69,11 +69,12 @@ img{user-select:none;-webkit-user-drag:none}
 
 /* ---------- fileiras ---------- */
 .rowsvp{position:absolute;left:146px;right:0;top:612px;bottom:0;overflow:hidden}
-.rows{transition:transform .32s var(--ease);will-change:transform}
-.row{height:300px;padding-top:4px;contain:layout style}
+.rows{transition:transform .26s var(--ease);will-change:transform}
+/* fileiras fora da tela não são desenhadas (o WebView da TV pula o trabalho delas) */
+.row{height:300px;padding-top:4px;contain:layout style;content-visibility:auto;contain-intrinsic-size:auto 300px}
 .row h3{margin:0 0 16px 24px;font:600 29px var(--fh);color:#cfcfd8}
 .row.cur h3{color:#fff}
-.track{display:flex;gap:22px;padding-left:24px;transition:transform .32s var(--ease);will-change:transform}
+.track{display:flex;gap:22px;padding-left:24px;transition:transform .26s var(--ease);will-change:transform}
 .card{position:relative;flex:0 0 auto;width:360px;height:202px;border-radius:12px;overflow:hidden;background:#1d1d27;
   transition:transform .18s var(--ease);cursor:pointer}
 .card::after{content:"";position:absolute;inset:0;border-radius:12px;box-shadow:inset 0 0 0 4px #fff;opacity:0;transition:opacity .15s}
@@ -2423,7 +2424,8 @@ setInterval(()=>{if(updWait&&!Layers.top()&&!Player.ctx&&Date.now()-lastKeyAt>20
 try{history.pushState({sessao:1},'')}catch(e){}
 addEventListener('popstate',()=>{back();try{history.pushState({sessao:1},'')}catch(e){}});
 let lastMove=0;const moveQ=[];
-function sfx(d){try{const B=window.SessaoNative;if(B&&B.sound)B.sound({up:1,down:2,left:3,right:4}[d]||0)}catch(e){}}
+/* o som do clique toca depois que a tela já mudou: a chamada ao app da TV não segura mais o movimento */
+function sfx(d){const B=window.SessaoNative;if(!(B&&B.sound))return;const k={up:1,down:2,left:3,right:4}[d]||0;requestAnimationFrame(()=>setTimeout(()=>{try{B.sound(k)}catch(e){}},0))}
 function queueMove(dir){const b=Nav.cur;Nav.move(dir);if(Nav.cur!==b)sfx(dir)}
 function step(){const d=moveQ.shift();if(d)Nav.move(d);if(moveQ.length)requestAnimationFrame(step)}
 addEventListener('keydown',e=>{
